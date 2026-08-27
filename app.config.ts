@@ -32,7 +32,7 @@ const env = {
   appSlug: "usb-audio-bridge",
   // S3 URL of the app logo - set this to the URL returned by generate_image when creating custom logo
   // Leave empty to use the default icon from assets/images/icon.png
-  logoUrl: "",
+  logoUrl: "/manus-storage/usb-audio-bridge-icon_0c11c351.png",
   scheme: schemeFromBundleId,
   iosBundleId: bundleId,
   androidPackage: bundleId,
@@ -64,7 +64,13 @@ const config: ExpoConfig = {
     edgeToEdgeEnabled: true,
     predictiveBackGestureEnabled: false,
     package: env.androidPackage,
-    permissions: ["POST_NOTIFICATIONS"],
+    permissions: [
+      "RECORD_AUDIO",
+      "MODIFY_AUDIO_SETTINGS",
+      "FOREGROUND_SERVICE",
+      "FOREGROUND_SERVICE_MICROPHONE",
+      "POST_NOTIFICATIONS",
+    ],
     intentFilters: [
       {
         action: "VIEW",
@@ -105,9 +111,9 @@ const config: ExpoConfig = {
         image: "./assets/images/splash-icon.png",
         imageWidth: 200,
         resizeMode: "contain",
-        backgroundColor: "#ffffff",
+        backgroundColor: "#0B1020",
         dark: {
-          backgroundColor: "#000000",
+          backgroundColor: "#0B1020",
         },
       },
     ],

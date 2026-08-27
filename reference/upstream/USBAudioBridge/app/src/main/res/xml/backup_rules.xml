@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <full-backup-content>
+        <!-- Exclude sensitive data from backup -->
+        <exclude domain="sharedpref" path="usb_audio_bridge_prefs.xml"/>
+        <exclude domain="database" />
+    </full-backup-content>
+</resources>
+
