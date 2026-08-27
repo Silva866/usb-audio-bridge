@@ -1,0 +1,22 @@
+name: Gerar APK Android
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**"
+      - "!**/*.md"
+
+concurrency:
+  cancel_in_progress: true
+  group: ${{ workflow.filename }}-${{ github.ref }}
+
+jobs:
+  build_android_apk:
+    name: Gerar APK interno Android
+    type: build
+    params:
+      platform: android
+      profile: preview
+      message: "APK automático da branch principal"

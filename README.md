@@ -61,6 +61,14 @@ Para usar o botão **Publish**, não é necessário inserir uma chave de API no 
 
 Após criar um token, não o copie para arquivos como `.env` versionado, `app.config.ts` ou `eas.json`. Caso ele seja exposto, revogue-o imediatamente no painel Expo e crie outro. [4]
 
+### Build automático a cada atualização
+
+O arquivo `.eas/workflows/build-apk.yml` cria um APK de distribuição interna sempre que houver um envio de código à branch `main`. Alterações exclusivamente em arquivos Markdown são ignoradas para não consumir builds com documentação. Quando uma atualização mais recente chegar durante uma compilação em andamento, a compilação anterior da mesma branch será cancelada.
+
+Para ativar o gatilho, conecte uma única vez o repositório GitHub ao projeto Expo: abra as [configurações GitHub do projeto Expo](https://expo.dev/accounts/[account]/projects/[projectName]/github), instale o aplicativo GitHub do Expo, selecione o repositório que contém este projeto e confirme a conexão. O Expo passa então a observar os envios à branch `main` e executa o workflow configurado. [5]
+
+O token `EXPO_TOKEN` foi validado de forma segura para uso em automações de linha de comando. O workflow EAS hospedado não escreve esse token no repositório; mantenha-o somente no cofre de segredos se futuramente criar automação por outro provedor de CI/CD.
+
 ## Integração USB Android nativa
 
 A camada JavaScript está preparada para consumir o método `NativeModules.UsbAudioBridge.getUsbAudioDevice()`. A implementação desse módulo deve:
@@ -101,3 +109,5 @@ Contribuições são bem-vindas por meio de branches pequenas, testes de lógica
 [3] [Expo — Audio](https://docs.expo.dev/versions/latest/sdk/audio/)
 
 [4] [Expo — Programmatic access](https://docs.expo.dev/accounts/programmatic-access/)
+
+[5] [Expo — Get started with EAS Workflows](https://docs.expo.dev/eas/workflows/get-started/)
