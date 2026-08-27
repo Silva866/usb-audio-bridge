@@ -49,6 +49,8 @@ O EAS Build gera AAB por padrão; para instalar diretamente em um aparelho Andro
 
 No ambiente gerenciado em que este projeto foi criado, salve um checkpoint e use o botão **Publish** da interface para iniciar a compilação Android e obter o APK. Não tente compilar manualmente o APK dentro do sandbox.
 
+O APK da primeira release pública pode ser baixado diretamente em [USB Audio Bridge v1.0.0](https://github.com/Silva866/usb-audio-bridge/releases/download/v1.0.0/usb-audio-bridge-v1.0.0.apk). O checksum SHA-256 publicado para esse arquivo é `acac50a8908835328abe14fbd9f2402895f8280b472d487c6503aa8616f8160b`.
+
 ### Autenticação Expo/EAS
 
 Para usar o botão **Publish**, não é necessário inserir uma chave de API no código do aplicativo. Será preciso apenas entrar em uma conta Expo quando a plataforma solicitar. Para acionar builds pela linha de comando ou por CI/CD, crie um **Personal Access Token** no [painel de tokens do Expo](https://expo.dev/settings/access-tokens), dê a ele um nome identificável e guarde o valor como uma senha. Em seguida, armazene-o exclusivamente como segredo com o nome `EXPO_TOKEN`; a documentação do Expo informa que esse token autentica comandos EAS e pode ser revogado no mesmo painel. [4]

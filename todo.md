@@ -17,7 +17,7 @@
 - [x] Verificar a integração Expo/EAS, configurar o perfil de compilação e documentar a autenticação necessária.
 - [ ] Configurar a geração automática do APK a partir de atualizações de código.
 - [x] Gerar uma build APK de distribuição interna no Expo/EAS.
-- [ ] Publicar o APK gerado como artefato de release no repositório GitHub vinculado.
+- [x] Publicar o APK gerado como artefato de release no repositório GitHub vinculado.
 - [x] Receber e validar um novo token Expo para a automação de builds.
 - [x] Criar o workflow de build APK automático para a branch principal do repositório.
 - [x] Vincular o projeto ao Expo/EAS com o identificador de projeto gerado.
