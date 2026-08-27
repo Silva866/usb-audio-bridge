@@ -14,3 +14,4 @@
 - [x] Validar tipos, testes e a configuração Expo para build Android.
 - [ ] Validar a detecção USB e a experiência final em aparelho Android com módulo nativo e hardware VD-F9.
 - [ ] Salvar um checkpoint final e orientar a geração do APK pela publicação do projeto.
+- [x] Verificar a integração Expo/EAS, configurar o perfil de compilação e documentar a autenticação necessária.

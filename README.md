@@ -49,6 +49,18 @@ O EAS Build gera AAB por padrão; para instalar diretamente em um aparelho Andro
 
 No ambiente gerenciado em que este projeto foi criado, salve um checkpoint e use o botão **Publish** da interface para iniciar a compilação Android e obter o APK. Não tente compilar manualmente o APK dentro do sandbox.
 
+### Autenticação Expo/EAS
+
+Para usar o botão **Publish**, não é necessário inserir uma chave de API no código do aplicativo. Será preciso apenas entrar em uma conta Expo quando a plataforma solicitar. Para acionar builds pela linha de comando ou por CI/CD, crie um **Personal Access Token** no [painel de tokens do Expo](https://expo.dev/settings/access-tokens), dê a ele um nome identificável e guarde o valor como uma senha. Em seguida, armazene-o exclusivamente como segredo com o nome `EXPO_TOKEN`; a documentação do Expo informa que esse token autentica comandos EAS e pode ser revogado no mesmo painel. [4]
+
+| Cenário | Credencial necessária | Onde configurar |
+|---|---|---|
+| Publicação pela interface do projeto | Nenhuma chave no código | Autenticação interativa na conta Expo, quando solicitada. |
+| Build EAS por terminal pessoal | `EXPO_TOKEN` opcional | Variável de ambiente local; alternativamente, use `eas login`. |
+| Build automatizada por CI/CD | `EXPO_TOKEN` | Cofre de segredos do provedor de CI, nunca no repositório. |
+
+Após criar um token, não o copie para arquivos como `.env` versionado, `app.config.ts` ou `eas.json`. Caso ele seja exposto, revogue-o imediatamente no painel Expo e crie outro. [4]
+
 ## Integração USB Android nativa
 
 A camada JavaScript está preparada para consumir o método `NativeModules.UsbAudioBridge.getUsbAudioDevice()`. A implementação desse módulo deve:
@@ -87,3 +99,5 @@ Contribuições são bem-vindas por meio de branches pequenas, testes de lógica
 [2] [Expo — Build APKs for Android Emulators and devices](https://docs.expo.dev/build-reference/apk/)
 
 [3] [Expo — Audio](https://docs.expo.dev/versions/latest/sdk/audio/)
+
+[4] [Expo — Programmatic access](https://docs.expo.dev/accounts/programmatic-access/)
