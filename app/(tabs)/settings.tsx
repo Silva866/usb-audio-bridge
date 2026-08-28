@@ -4,7 +4,7 @@ import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { SectionCard, SectionHeading, StatusPill } from "@/components/bridge-ui";
 import { ScreenContainer } from "@/components/screen-container";
 import { useBridge } from "@/lib/bridge/bridge-provider";
-import type { BitDepth, ChannelMode, SampleRate } from "@/lib/bridge/models";
+import type { SampleRate } from "@/lib/bridge/models";
 
 function ChoiceRow<T extends string>({
   label,
@@ -85,11 +85,10 @@ export default function SettingsScreen() {
         </View>
 
         <SectionCard>
-          <SectionHeading icon="settings-input-component" title="Formato preferido" subtitle="A interface VD-F9 foi especificada originalmente em 44,1 kHz, 16-bit e estéreo." />
+          <SectionHeading icon="settings-input-component" title="Formato da ponte" subtitle="A ponte 0.0.2 encaminha PCM 16-bit em estéreo; o Android negocia a taxa compatível entre os dispositivos físicos." />
           <View className="gap-5">
             <ChoiceRow<SampleRate> label="Taxa de amostragem" value={settings.sampleRate} options={["44100", "48000"]} onChange={(sampleRate) => updateSettings({ sampleRate })} />
-            <ChoiceRow<BitDepth> label="Profundidade" value={settings.bitDepth} options={["16-bit PCM", "24-bit PCM"]} onChange={(bitDepth) => updateSettings({ bitDepth })} />
-            <ChoiceRow<ChannelMode> label="Canais" value={settings.channels} options={["Stereo", "Mono"]} onChange={(channels) => updateSettings({ channels })} />
+            <View className="flex-row gap-2"><View className="flex-1 rounded-xl border border-primary bg-primary/15 px-3 py-3"><Text className="text-center text-xs font-bold text-primary">PCM 16-bit</Text></View><View className="flex-1 rounded-xl border border-primary bg-primary/15 px-3 py-3"><Text className="text-center text-xs font-bold text-primary">Estéreo</Text></View></View>
           </View>
         </SectionCard>
 
@@ -99,14 +98,14 @@ export default function SettingsScreen() {
             <ToggleRow
               icon="usb"
               title="Iniciar ao conectar"
-              detail="Usado pela integração Android para solicitar a próxima sessão quando o VD-F9 estiver disponível."
+              detail="Prepara a seleção da próxima sessão quando uma interface USB Audio Class for detectada. A confirmação da sessão continua sendo feita por você."
               value={settings.autoStart}
               onChange={(autoStart) => updateSettings({ autoStart })}
             />
             <ToggleRow
               icon="screen-lock-portrait"
               title="Manter tela ativa"
-              detail="Evita bloqueio de tela enquanto o monitoramento local estiver em execução."
+              detail="Evita bloqueio de tela enquanto a ponte física estiver em execução."
               value={settings.keepScreenAwake}
               onChange={(keepScreenAwake) => updateSettings({ keepScreenAwake })}
             />
@@ -119,13 +118,13 @@ export default function SettingsScreen() {
             <View className="flex-row items-center justify-between rounded-2xl bg-background p-4">
               <View className="flex-1 pr-3">
                 <Text className="text-sm font-bold text-foreground">Integração USB</Text>
-                <Text className="mt-1 text-xs leading-4 text-muted">{usbDevice.availability === "ready" ? "Módulo Android disponível." : "Disponível somente em build Android com módulo nativo configurado."}</Text>
+                <Text className="mt-1 text-xs leading-4 text-muted">{usbDevice.availability === "ready" ? "Interface USB Audio Class detectada." : "A detecção é disponibilizada somente na build Android 0.0.2."}</Text>
               </View>
               <StatusPill label={usbDevice.availability === "ready" ? "ATIVA" : "PENDENTE"} tone={usbDevice.availability === "ready" ? "success" : "warning"} />
             </View>
             <View className="flex-row gap-3 rounded-2xl bg-background p-4">
               <MaterialIcons name="lock-outline" size={20} color="#42D392" />
-              <Text className="flex-1 text-xs leading-4 text-muted">As preferências permanecem no armazenamento local do dispositivo. A permissão de microfone só é solicitada quando você inicia o monitoramento.</Text>
+              <Text className="flex-1 text-xs leading-4 text-muted">As preferências permanecem no armazenamento local. A permissão de microfone é solicitada apenas ao iniciar a ponte; uma notificação persistente informa a execução em segundo plano.</Text>
             </View>
           </View>
         </SectionCard>

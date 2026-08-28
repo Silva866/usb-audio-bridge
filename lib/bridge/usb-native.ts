@@ -1,34 +1,36 @@
-import { NativeModules, Platform } from "react-native";
+import UsbAudioBridgeModule from "../../modules/usb-audio-bridge";
+import { Platform } from "react-native";
 
-import { UNSUPPORTED_USB_DEVICE, type UsbAudioDevice } from "./models";
+import {
+  DEFAULT_BRIDGE_STATUS,
+  type AudioEndpoint,
+  type BridgeStatus,
+} from "./models";
 
-type UsbAudioBridgeNativeModule = {
-  getUsbAudioDevice: () => Promise<UsbAudioDevice>;
-};
+export function hasNativeUsbAudioBridge(): boolean {
+  return Platform.OS === "android" && UsbAudioBridgeModule !== null;
+}
 
-/**
- * Ponto de integração para uma implementação Android baseada em UsbManager.
- * Em Expo Go e na pré-visualização web, o módulo não existe e o aplicativo
- * retorna um estado explícito em vez de inventar um dispositivo conectado.
- */
-export async function inspectUsbAudioDevice(): Promise<UsbAudioDevice> {
-  if (Platform.OS === "web") {
-    return {
-      ...UNSUPPORTED_USB_DEVICE,
-      detail: "A pré-visualização web não possui acesso ao USB Host do Android. Instale uma build Android com o módulo nativo para verificar o VD-F9.",
-    };
+export async function listPhysicalAudioDevices(): Promise<AudioEndpoint[]> {
+  if (!hasNativeUsbAudioBridge()) return [];
+  return UsbAudioBridgeModule!.listAudioDevicesAsync();
+}
+
+export async function getNativeBridgeStatus(): Promise<BridgeStatus> {
+  if (!hasNativeUsbAudioBridge()) return DEFAULT_BRIDGE_STATUS;
+  const status = await UsbAudioBridgeModule!.getBridgeStatusAsync();
+  return { ...status, isForegroundService: status.isRunning };
+}
+
+export async function startNativeBridge(inputId: number, outputId: number, sampleRate: number, inputGain: number): Promise<void> {
+  if (!hasNativeUsbAudioBridge()) {
+    throw new Error("A ponte USB requer a build Android 0.0.2; ela não está disponível na pré-visualização web ou no Expo Go.");
   }
+  await UsbAudioBridgeModule!.startBridgeAsync(inputId, outputId, sampleRate, inputGain);
+}
 
-  const nativeModule = NativeModules.UsbAudioBridge as UsbAudioBridgeNativeModule | undefined;
-  if (!nativeModule?.getUsbAudioDevice) return UNSUPPORTED_USB_DEVICE;
-
-  try {
-    return await nativeModule.getUsbAudioDevice();
-  } catch {
-    return {
-      ...UNSUPPORTED_USB_DEVICE,
-      availability: "error",
-      detail: "Não foi possível consultar o dispositivo USB. Desconecte e conecte o equipamento novamente antes de tentar outra vez.",
-    };
-  }
+export async function stopNativeBridge(): Promise<BridgeStatus> {
+  if (!hasNativeUsbAudioBridge()) return DEFAULT_BRIDGE_STATUS;
+  const status = await UsbAudioBridgeModule!.stopBridgeAsync();
+  return { ...status, isForegroundService: status.isRunning };
 }

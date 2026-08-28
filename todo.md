@@ -21,3 +21,11 @@
 - [x] Receber e validar um novo token Expo para a automação de builds.
 - [x] Criar o workflow de build APK automático para a branch principal do repositório.
 - [x] Vincular o projeto ao Expo/EAS com o identificador de projeto gerado.
+- [x] Ampliar a detecção para interfaces USB Audio Class compatíveis, sem dependência do VD-F9.
+- [x] Implementar a estrutura Android nativa para permissão USB e serviço de áudio em primeiro plano.
+- [x] Substituir a seleção de destino por destinos realmente suportados pelo Android e informar a limitação de apps arbitrários.
+- [x] Atualizar os estados de sessão para refletir execução em segundo plano com notificação persistente.
+- [x] Atualizar a versão do aplicativo e do APK para 0.0.2.
+- [x] Validar a nova build Android 0.0.2 com o módulo USB nativo.
+- [x] Definir a arquitetura Android padrão para USB Audio Class e destinos físicos de áudio.
+- [ ] Publicar o APK e o código-fonte da versão 0.0.2 no GitHub.

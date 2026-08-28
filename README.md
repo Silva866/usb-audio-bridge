@@ -1,25 +1,26 @@
 # USB Audio Bridge
 
-O **USB Audio Bridge** é um aplicativo móvel open source para Android que organiza o fluxo de uso de interfaces de áudio USB, com foco inicial no dispositivo **VD-F9**. A interface oferece consulta do dispositivo, preferências persistentes de formato e ganho, controle de monitoramento local e um caminho de integração para código Android nativo.
+O **USB Audio Bridge** é um aplicativo móvel open source para Android que detecta interfaces compatíveis com **USB Audio Class**, permite selecionar uma entrada USB e uma saída física, e mantém uma ponte PCM estéreo ativa com uma notificação persistente. A versão atual é **0.0.2**.
 
-> **Escopo honesto:** a interface e o monitoramento local estão implementados no app. A comunicação direta com USB Host e a injeção de áudio em outros aplicativos Android precisam de um módulo Android nativo, pois não estão disponíveis na pré-visualização web nem no Expo Go. O código original fornecido é preservado como referência de integração.
+> **Escopo honesto:** a versão 0.0.2 inclui um módulo Kotlin integrado à build Android para enumerar dispositivos físicos e executar a ponte em serviço de primeiro plano. Um APK comum não consegue transformar essa entrada em microfone virtual nem injetar áudio em aplicativos arbitrários; o Android pode silenciar uma captura concorrente. [6]
 
 ## O que está incluído
 
 | Área | Implementação atual |
 |---|---|
 | Interface móvel | Telas **Bridge**, **Rotas** e **Ajustes**, otimizadas para uso em retrato e uma mão. |
-| Configuração local | Taxa de amostragem, profundidade, canais, ganho, auto-início, monitor e tela ativa persistidos com AsyncStorage. |
-| Monitoramento | Solicita a permissão de microfone somente ao iniciar e registra a entrada padrão disponibilizada pelo Android. |
-| Consulta USB | Camada tipada que consulta um módulo Android chamado `UsbAudioBridge` quando a build o incluir; mostra um estado claro quando ele não existe. |
-| Referência nativa | Fontes Kotlin recebidos em `reference/upstream/USBAudioBridge/`, incluindo o gerenciador `UsbManager`, o serviço de roteamento e o filtro do VD-F9. |
+| Configuração local | Taxa de amostragem, ganho, início assistido, tela ativa e IDs da entrada/saída física persistidos com AsyncStorage. |
+| Ponte estéreo | O serviço Android copia PCM 16-bit estéreo da entrada USB para a saída física selecionada e encerra a sessão ao perder o dispositivo ativo. |
+| Consulta USB | O módulo `UsbAudioBridge` usa `AudioManager.getDevices()` para listar interfaces USB, fones, Bluetooth, alto-falante e demais endpoints físicos disponíveis. |
+| Execução contínua | O serviço Android de primeiro plano exibe uma notificação persistente enquanto a ponte estiver ativa. [7] |
+| Referência nativa | Fontes Kotlin recebidos em `reference/upstream/USBAudioBridge/`, mantidos como referência técnica e sujeitos à licença original. |
 | Distribuição | Perfil `preview` em `eas.json` configurado para gerar um arquivo instalável `.apk`. |
 
 ## Requisitos
 
-Para usar USB Host, o aparelho Android precisa suportar o modo host, enumerar o dispositivo conectado e conceder a permissão de acesso. A documentação Android orienta declarar `android.hardware.usb.host`, identificar o dispositivo por filtro ou enumeração e solicitar permissão antes da comunicação. [1]
+Para usar USB Host, o aparelho Android precisa suportar o modo host e reconhecer a interface conectada. A versão 0.0.2 enumera endpoints de áudio por `AudioDeviceInfo` e filtra os tipos USB, incluindo `TYPE_USB_DEVICE`, `TYPE_USB_HEADSET` e `TYPE_USB_ACCESSORY`; a disponibilidade de taxas, canais e formatos depende do que o aparelho reportar. [6]
 
-O perfil original do VD-F9 usa os identificadores **Vendor ID 1235** e **Product ID 3**, áudio estéreo a **44,1 kHz/16-bit**. Esses valores são pontos de partida; a disponibilidade real do dispositivo e do formato depende do firmware e do sistema Android.
+O perfil original do VD-F9 usa os identificadores **Vendor ID 1235** e **Product ID 3**, áudio estéreo a **44,1 kHz/16-bit**, mas deixou de ser um filtro da aplicação. A ponte negocia 48 kHz ou 44,1 kHz e exige suporte estéreo nos endpoints selecionados.
 
 ## Executar o projeto
 
@@ -49,7 +50,7 @@ O EAS Build gera AAB por padrão; para instalar diretamente em um aparelho Andro
 
 No ambiente gerenciado em que este projeto foi criado, salve um checkpoint e use o botão **Publish** da interface para iniciar a compilação Android e obter o APK. Não tente compilar manualmente o APK dentro do sandbox.
 
-O APK da primeira release pública pode ser baixado diretamente em [USB Audio Bridge v1.0.0](https://github.com/Silva866/usb-audio-bridge/releases/download/v1.0.0/usb-audio-bridge-v1.0.0.apk). O checksum SHA-256 publicado para esse arquivo é `acac50a8908835328abe14fbd9f2402895f8280b472d487c6503aa8616f8160b`.
+O APK da primeira release pública pode ser baixado diretamente em [USB Audio Bridge v1.0.0](https://github.com/Silva866/usb-audio-bridge/releases/download/v1.0.0/usb-audio-bridge-v1.0.0.apk). A versão atual, [USB Audio Bridge v0.0.2](https://github.com/Silva866/usb-audio-bridge/releases/download/v0.0.2/usb-audio-bridge-v0.0.2.apk), inclui suporte a USB Audio Class universal e roteamento entre endpoints físicos. O checksum SHA-256 do APK 0.0.2 é `139d1461c38121aa2c87dd217b03ad3f549d909a3ded73dcd62be39e4e2570c4`.
 
 ### Autenticação Expo/EAS
 
@@ -73,17 +74,9 @@ O token `EXPO_TOKEN` foi validado de forma segura para uso em automações de li
 
 ## Integração USB Android nativa
 
-A camada JavaScript está preparada para consumir o método `NativeModules.UsbAudioBridge.getUsbAudioDevice()`. A implementação desse módulo deve:
+O módulo local `modules/usb-audio-bridge/` é autovinculado pela build Expo e fornece quatro operações: listar endpoints físicos, consultar o estado da ponte, iniciar a cópia PCM e encerrar a sessão. O serviço inicia somente após a pessoa iniciar a sessão e conceder `RECORD_AUDIO`; ele usa o tipo de serviço `microphone`, que é apropriado para captura contínua em segundo plano. [7]
 
-1. Enumerar dispositivos com `UsbManager` e verificar os IDs do VD-F9.
-2. Solicitar a permissão USB com um `PendingIntent` quando necessário.
-3. Inspecionar interfaces e endpoints de áudio antes de abrir a conexão.
-4. Encerrar a interface e a conexão ao remover o cabo.
-5. Expor ao JavaScript somente o estado necessário: disponibilidade, nome, fabricante, detalhe e permissão.
-
-O Android recomenda realizar transferências USB fora da thread de interface e fechar a conexão ao final da sessão. [1] Os arquivos recebidos em `reference/upstream/USBAudioBridge/app/src/main/java/` demonstram esses pontos, mas requerem auditoria e integração como módulo nativo antes de entrarem em uma build de produção.
-
-O `expo-audio` é apropriado para reprodução e gravação locais; cenários de processamento e comunicação em tempo real exigem uma camada mais avançada. [3] Além disso, o próprio projeto original reconhece que transformar a entrada USB em microfone virtual para outros aplicativos não é uma capacidade padrão do Android. Por isso, o aplicativo não promete essa função sem o módulo nativo e validação por dispositivo.
+O Android não fornece uma API pública que faça todos os aplicativos escolhidos receberem essa entrada USB. Duas aplicações comuns não têm garantia de captura simultânea e uma pode receber silêncio, conforme a política de prioridade do sistema. Por isso, a tela **Rotas** mostra exclusivamente entradas USB e saídas físicas — como fones, interface USB, Bluetooth e alto-falante. [6]
 
 ## Estrutura
 
@@ -91,7 +84,9 @@ O `expo-audio` é apropriado para reprodução e gravação locais; cenários de
 |---|---|
 | `app/(tabs)/` | Telas móveis Bridge, Rotas e Ajustes. |
 | `lib/bridge/` | Modelos, persistência local, provedor de sessão e adaptador de módulo USB. |
-| `tests/bridge.storage.test.ts` | Testes de normalização das preferências de áudio. |
+| `modules/usb-audio-bridge/` | Módulo Expo Android local, serviço de primeiro plano e loop PCM estéreo. |
+| `tests/bridge.storage.test.ts` | Testes de normalização das preferências de áudio e IDs físicos. |
+| `tests/bridge.routing.test.ts` | Testes de filtragem de endpoints USB e montagem da rota estéreo. |
 | `reference/upstream/` | Código Kotlin recebido, mantido somente como referência técnica. |
 | `design.md` | Decisões de interface e fluxos de uso. |
 | `eas.json` | Perfil de build do APK. |
@@ -113,3 +108,7 @@ Contribuições são bem-vindas por meio de branches pequenas, testes de lógica
 [4] [Expo — Programmatic access](https://docs.expo.dev/accounts/programmatic-access/)
 
 [5] [Expo — Get started with EAS Workflows](https://docs.expo.dev/eas/workflows/get-started/)
+
+[6] [Android Developers — AudioDeviceInfo](https://developer.android.com/reference/android/media/AudioDeviceInfo) e [Sharing audio input](https://developer.android.com/media/platform/sharing-audio-input)
+
+[7] [Android Developers — Foreground service types](https://developer.android.com/develop/background-work/services/fgs/service-types)

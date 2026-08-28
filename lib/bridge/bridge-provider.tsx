@@ -1,11 +1,10 @@
-import {
-  RecordingPresets,
-  requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioRecorder,
-  useAudioRecorderState,
-} from "expo-audio";
+import { requestRecordingPermissionsAsync } from "expo-audio";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
+import {
+  AppState,
+  type AppStateStatus,
+  Platform,
+} from "react-native";
 import {
   createContext,
   type PropsWithChildren,
@@ -15,46 +14,84 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Platform } from "react-native";
 
 import {
-  DEFAULT_AUDIO_ROUTE,
   DEFAULT_BRIDGE_SETTINGS,
-  UNSUPPORTED_USB_DEVICE,
-  type AudioRoute,
+  DEFAULT_BRIDGE_STATUS,
+  type AudioEndpoint,
   type BridgeLifecycle,
   type BridgeSettings,
+  type BridgeStatus,
   type UsbAudioDevice,
 } from "./models";
+import { createAudioRoute, getPhysicalOutputs, getUsbInputs, selectAvailableEndpoint } from "./routing";
 import { loadBridgeSettings, normalizeBridgeSettings, saveBridgeSettings } from "./storage";
-import { inspectUsbAudioDevice } from "./usb-native";
+import {
+  getNativeBridgeStatus,
+  hasNativeUsbAudioBridge,
+  listPhysicalAudioDevices,
+  startNativeBridge,
+  stopNativeBridge,
+} from "./usb-native";
 
 interface BridgeContextValue {
   settings: BridgeSettings;
-  route: AudioRoute;
+  endpoints: AudioEndpoint[];
   usbDevice: UsbAudioDevice;
+  bridgeStatus: BridgeStatus;
   lifecycle: BridgeLifecycle;
+  route: ReturnType<typeof createAudioRoute>;
   isReady: boolean;
-  lastRecordingUri: string | null;
+  isNativeAvailable: boolean;
   errorMessage: string | null;
   updateSettings: (patch: Partial<BridgeSettings>) => void;
-  inspectDevice: () => Promise<void>;
-  startMonitoring: () => Promise<void>;
-  stopMonitoring: () => Promise<void>;
+  refreshDevices: () => Promise<void>;
+  startBridge: () => Promise<void>;
+  stopBridge: () => Promise<void>;
   clearError: () => void;
 }
 
 const BridgeContext = createContext<BridgeContextValue | null>(null);
 const KEEP_AWAKE_TAG = "usb-audio-bridge-session";
 
+function toUsbStatus(endpoints: AudioEndpoint[], isNativeAvailable: boolean): UsbAudioDevice {
+  const usbInputs = getUsbInputs(endpoints);
+  const firstUsb = usbInputs[0];
+  if (!isNativeAvailable) {
+    return {
+      availability: "unavailable",
+      name: null,
+      manufacturer: null,
+      detail: "A pré-visualização não acessa USB Host. Instale a build Android 0.0.2 para reconhecer interfaces USB Audio Class.",
+      hasPermission: false,
+    };
+  }
+  if (!firstUsb) {
+    return {
+      availability: "unavailable",
+      name: null,
+      manufacturer: null,
+      detail: "Nenhuma interface USB de áudio com entrada foi encontrada. Conecte um dispositivo USB Audio Class compatível e atualize.",
+      hasPermission: true,
+    };
+  }
+  return {
+    availability: "ready",
+    name: firstUsb.name,
+    manufacturer: "USB Audio Class",
+    detail: `${usbInputs.length} entrada(s) USB detectada(s). Selecione a rota física desejada na aba Rotas.`,
+    hasPermission: true,
+  };
+}
+
 export function BridgeProvider({ children }: PropsWithChildren) {
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
-  const recorderState = useAudioRecorderState(recorder);
+  const isNativeAvailable = hasNativeUsbAudioBridge();
   const [settings, setSettings] = useState<BridgeSettings>(DEFAULT_BRIDGE_SETTINGS);
-  const [usbDevice, setUsbDevice] = useState<UsbAudioDevice>(UNSUPPORTED_USB_DEVICE);
+  const [endpoints, setEndpoints] = useState<AudioEndpoint[]>([]);
+  const [usbDevice, setUsbDevice] = useState<UsbAudioDevice>(() => toUsbStatus([], isNativeAvailable));
+  const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus>(DEFAULT_BRIDGE_STATUS);
   const [lifecycle, setLifecycle] = useState<BridgeLifecycle>("idle");
   const [isReady, setIsReady] = useState(false);
-  const [lastRecordingUri, setLastRecordingUri] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -65,9 +102,7 @@ export function BridgeProvider({ children }: PropsWithChildren) {
         setIsReady(true);
       }
     });
-    return () => {
-      mounted = false;
-    };
+    return () => { mounted = false; };
   }, []);
 
   const updateSettings = useCallback((patch: Partial<BridgeSettings>) => {
@@ -78,78 +113,123 @@ export function BridgeProvider({ children }: PropsWithChildren) {
     });
   }, []);
 
-  const inspectDevice = useCallback(async () => {
-    setUsbDevice((current) => ({ ...current, availability: "checking", detail: "Consultando a integração USB do dispositivo…" }));
-    const device = await inspectUsbAudioDevice();
-    setUsbDevice(device);
-  }, []);
+  const refreshDevices = useCallback(async () => {
+    setUsbDevice((current) => ({ ...current, availability: "checking", detail: "Consultando dispositivos físicos de áudio…" }));
+    try {
+      const [nextEndpoints, nextStatus] = await Promise.all([
+        listPhysicalAudioDevices(),
+        getNativeBridgeStatus(),
+      ]);
+      setEndpoints(nextEndpoints);
+      setBridgeStatus(nextStatus);
+      setLifecycle(nextStatus.isRunning ? "running" : "idle");
+      setUsbDevice(toUsbStatus(nextEndpoints, isNativeAvailable));
 
-  const startMonitoring = useCallback(async () => {
-    if (lifecycle === "recording" || lifecycle === "preparing") return;
+      setSettings((current) => {
+        const defaultInput = selectAvailableEndpoint(getUsbInputs(nextEndpoints), current.selectedInputId);
+        const defaultOutput = selectAvailableEndpoint(getPhysicalOutputs(nextEndpoints), current.selectedOutputId);
+        const next = normalizeBridgeSettings({
+          ...current,
+          selectedInputId: defaultInput?.id ?? null,
+          selectedOutputId: defaultOutput?.id ?? null,
+        });
+        void saveBridgeSettings(next);
+        return next;
+      });
+    } catch (error) {
+      setLifecycle("error");
+      setErrorMessage(error instanceof Error ? error.message : "Não foi possível consultar os dispositivos de áudio.");
+      setUsbDevice((current) => ({ ...current, availability: "error", detail: "A consulta de dispositivos de áudio falhou. Atualize novamente." }));
+    }
+  }, [isNativeAvailable]);
 
+  useEffect(() => {
+    if (isReady) void refreshDevices();
+  }, [isReady, refreshDevices]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state: AppStateStatus) => {
+      if (state === "active") void refreshDevices();
+    });
+    return () => subscription.remove();
+  }, [refreshDevices]);
+
+  const route = useMemo(() => createAudioRoute(endpoints, settings), [endpoints, settings]);
+
+  const startBridge = useCallback(async () => {
+    if (lifecycle === "running" || lifecycle === "preparing") return;
     try {
       setErrorMessage(null);
       setLifecycle("preparing");
       const permission = await requestRecordingPermissionsAsync();
-      if (!permission.granted) {
-        throw new Error("A permissão de microfone é necessária para o monitoramento local.");
-      }
+      if (!permission.granted) throw new Error("A permissão de microfone é necessária para encaminhar a entrada USB em segundo plano.");
 
-      await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      setLifecycle("recording");
+      const input = selectAvailableEndpoint(getUsbInputs(endpoints), settings.selectedInputId);
+      const output = selectAvailableEndpoint(getPhysicalOutputs(endpoints), settings.selectedOutputId);
+      if (!input || !output) throw new Error("Selecione uma entrada USB e uma saída física antes de iniciar a ponte.");
+      await startNativeBridge(input.id, output.id, Number(settings.sampleRate), settings.inputGain);
+      const status: BridgeStatus = {
+        isRunning: true,
+        isForegroundService: Platform.OS === "android",
+        inputId: input.id,
+        outputId: output.id,
+        sampleRate: Number(settings.sampleRate),
+        errorMessage: null,
+      };
+      setBridgeStatus(status);
+      setLifecycle("running");
     } catch (error) {
       setLifecycle("error");
-      setErrorMessage(error instanceof Error ? error.message : "Não foi possível iniciar o monitoramento local.");
+      setErrorMessage(error instanceof Error ? error.message : "Não foi possível iniciar a ponte USB.");
     }
-  }, [lifecycle, recorder]);
+  }, [endpoints, lifecycle, settings]);
 
-  const stopMonitoring = useCallback(async () => {
-    if (lifecycle !== "recording" && !recorderState.isRecording) return;
-
+  const stopBridge = useCallback(async () => {
+    if (lifecycle !== "running" && !bridgeStatus.isRunning) return;
     try {
       setLifecycle("stopping");
-      await recorder.stop();
-      setLastRecordingUri(recorder.uri ?? null);
+      const status = await stopNativeBridge();
+      setBridgeStatus(status);
       setLifecycle("idle");
     } catch (error) {
       setLifecycle("error");
-      setErrorMessage(error instanceof Error ? error.message : "Não foi possível encerrar o monitoramento.");
+      setErrorMessage(error instanceof Error ? error.message : "Não foi possível encerrar a ponte USB.");
     }
-  }, [lifecycle, recorder, recorderState.isRecording]);
+  }, [bridgeStatus.isRunning, lifecycle]);
 
-  const isMonitoring = lifecycle === "recording";
   useEffect(() => {
-    if (!isMonitoring || !settings.keepScreenAwake || Platform.OS === "web") return;
+    if (lifecycle !== "running" || !settings.keepScreenAwake || Platform.OS === "web") return;
     void activateKeepAwakeAsync(KEEP_AWAKE_TAG);
-    return () => {
-      void deactivateKeepAwake(KEEP_AWAKE_TAG);
-    };
-  }, [isMonitoring, settings.keepScreenAwake]);
+    return () => { void deactivateKeepAwake(KEEP_AWAKE_TAG); };
+  }, [lifecycle, settings.keepScreenAwake]);
 
   const value = useMemo<BridgeContextValue>(() => ({
     settings,
-    route: DEFAULT_AUDIO_ROUTE,
+    endpoints,
     usbDevice,
+    bridgeStatus,
     lifecycle,
+    route,
     isReady,
-    lastRecordingUri,
+    isNativeAvailable,
     errorMessage,
     updateSettings,
-    inspectDevice,
-    startMonitoring,
-    stopMonitoring,
+    refreshDevices,
+    startBridge,
+    stopBridge,
     clearError: () => setErrorMessage(null),
   }), [
+    bridgeStatus,
+    endpoints,
     errorMessage,
-    inspectDevice,
+    isNativeAvailable,
     isReady,
-    lastRecordingUri,
     lifecycle,
+    refreshDevices,
+    route,
     settings,
-    startMonitoring,
-    stopMonitoring,
+    startBridge,
+    stopBridge,
     updateSettings,
     usbDevice,
   ]);
